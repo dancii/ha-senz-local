@@ -1,0 +1,83 @@
+get_schedule:
+  target:
+    entity:
+      integration: senz_local
+      domain: climate
+set_schedule:
+  target:
+    entity:
+      integration: senz_local
+      domain: climate
+  fields:
+    program:
+      required: true
+      example: 3
+      selector:
+        number: {min: 1, max: 3, mode: box}
+    days:
+      required: true
+      example: ["sat", "sun"]
+      selector:
+        select:
+          multiple: true
+          options: [mon, tue, wed, thu, fri, sat, sun]
+    events:
+      required: true
+      example: '[{"time": "00:00", "temperature": 20}, {"time": "19:00", "temperature": 23.5}]'
+      selector:
+        object:
+boost:
+  target:
+    entity:
+      integration: senz_local
+      domain: climate
+  fields:
+    temperature:
+      example: 24
+      selector:
+        number: {min: 5, max: 35, step: 0.5, unit_of_measurement: "°C"}
+    minutes:
+      example: 60
+      selector:
+        number: {min: 5, max: 240, step: 5, unit_of_measurement: min}
+set_holiday:
+  target:
+    entity:
+      integration: senz_local
+      domain: climate
+  fields:
+    first_day:
+      required: true
+      example: "2027-02-08"
+      selector:
+        date:
+    last_day:
+      required: true
+      example: "2027-02-14"
+      selector:
+        date:
+    temperature:
+      required: true
+      example: 12
+      selector:
+        number: {min: 5, max: 35, step: 0.5, unit_of_measurement: "°C"}
+    return_time:
+      example: "16:00"
+      selector:
+        time:
+set_temporary:
+  target:
+    entity:
+      integration: senz_local
+      domain: climate
+  fields:
+    temperature:
+      required: true
+      example: 22
+      selector:
+        number: {min: 5, max: 35, step: 0.5, unit_of_measurement: "°C"}
+clear_holiday:
+  target:
+    entity:
+      integration: senz_local
+      domain: climate

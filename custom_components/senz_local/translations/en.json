@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SENZ WIFI thermostat",
+        "description": "Your router has to send the thermostat's connection on port 9533 to Home Assistant.",
+        "data": {
+          "serial": "Serial number",
+          "port": "Port"
+        },
+        "data_description": {
+          "serial": "Only this thermostat is let in.",
+          "port": "The port Home Assistant listens on."
+        }
+      }
+    },
+    "error": {
+      "invalid_serial": "The serial number has only digits"
+    },
+    "abort": {
+      "already_configured": "This thermostat or port is already set up"
+    }
+  },
+  "entity": {
+    "select": {
+      "program": {
+        "name": "Program"
+      }
+    },
+    "sensor": {
+      "floor_temperature": {
+        "name": "Floor temperature"
+      }
+    },
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "holiday": "Holiday"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "get_schedule": {
+      "name": "Get schedule",
+      "description": "Returns the three programs stored on the thermostat."
+    },
+    "set_schedule": {
+      "name": "Set schedule",
+      "description": "Replaces all events of the chosen days in one program. If the thermostat is in manual mode, it may go back to its program.",
+      "fields": {
+        "program": {
+          "name": "Program",
+          "description": "Program 1, 2 or 3."
+        },
+        "days": {
+          "name": "Days",
+          "description": "The days to change."
+        },
+        "events": {
+          "name": "Events",
+          "description": "1 to 7 events with a time and a temperature. The first has to be at 00:00."
+        }
+      }
+    },
+    "boost": {
+      "name": "Boost",
+      "description": "Holds a temperature for a while, then goes back to what was on.",
+      "fields": {
+        "temperature": {
+          "name": "Temperature",
+          "description": "Leave out for the last boost temperature."
+        },
+        "minutes": {
+          "name": "Duration",
+          "description": "Leave out for the duration set on the thermostat."
+        }
+      }
+    },
+    "set_holiday": {
+      "name": "Set holiday",
+      "description": "Holds a temperature on the days you are away. A first day in the future plans the holiday.",
+      "fields": {
+        "first_day": {
+          "name": "First day",
+          "description": "The first day at the holiday temperature."
+        },
+        "last_day": {
+          "name": "Last day",
+          "description": "The last day at the holiday temperature."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "The temperature to hold."
+        },
+        "return_time": {
+          "name": "Return time",
+          "description": "Ends the holiday at this time on the last day. Home Assistant has to be running then; otherwise the thermostat ends it after the last day."
+        }
+      }
+    },
+    "clear_holiday": {
+      "name": "End holiday",
+      "description": "Ends the holiday, or drops the planned one."
+    },
+    "set_temporary": {
+      "name": "Change until the next event",
+      "description": "Holds a temperature until the program changes to another one, then follows the program again.",
+      "fields": {
+        "temperature": {
+          "name": "Temperature",
+          "description": "The temperature to hold."
+        }
+      }
+    }
+  }
+}
