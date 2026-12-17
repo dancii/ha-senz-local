@@ -7,6 +7,12 @@ The thermostat talks to Home Assistant on your own network instead of to the man
 > RAYCHEM and SENZ are trademarks of their respective owners, used here only to say which thermostat
 > this works with.
 
+## Why I built this
+
+One morning my internet suddenly stopped working (it's always DNS...) and there I was, unable to control my AC. This made me take the decision to make this with the rest of the smart home stuff I have at home off the cloud.
+
+So I (who am I kidding, Claude did 100% of the coding, I was just following orders when to press which button [Insert "What is my purpose? You pass butter meme]) built this local server that replaces the cloud one.
+
 | Phone | Editing a program |
 |---|---|
 | ![Compact card](images/compact.png) | ![Editing a program as warm periods](images/program.png) |
@@ -102,6 +108,17 @@ Actions for automations: `senz_local.set_temporary`, `boost`, `set_holiday`, `cl
 - Changing a program while the thermostat holds a manual temperature can make it return to its program.
 - Not confirmed yet: that a planned holiday starts by itself, and that a program chosen on the thermostat
   itself shows up before it reconnects.
+
+## Certificate and security
+
+You do not have to set up a certificate. The thermostat only talks over an encrypted connection (TLS 1.2), so
+the integration makes its own self-signed certificate at the first start and keeps it in
+`.storage/senz_local.pem`. Every installation has its own.
+
+The thermostat does not check who issued the certificate, which is what makes local control possible. It also
+means that it cannot tell who it is talking to, so keep it on a network you trust, or on one of its own. The
+integration only lets in the serial number you entered; that is a filter, not a password. If a firmware update
+ever starts to check the certificate, this integration stops working.
 
 ## Develop
 
