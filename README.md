@@ -3,7 +3,7 @@
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![Release](https://img.shields.io/github/v/release/dancii/ha-senz-local)](https://github.com/dancii/ha-senz-local/releases)
 [![Validate](https://github.com/dancii/ha-senz-local/actions/workflows/validate.yml/badge.svg)](https://github.com/dancii/ha-senz-local/actions/workflows/validate.yml)
-[![License: MIT](https://img.shields.io/github/license/dancii/ha-senz-local)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A Home Assistant integration and dashboard card for the Raychem SENZ WIFI floor heating thermostat.
 The thermostat talks to Home Assistant on your own network instead of the manufacturer's cloud.
