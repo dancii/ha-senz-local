@@ -1,6 +1,7 @@
 {
   "domain": "senz_local",
   "name": "SENZ WIFI Local (unofficial)",
+  "categories": ["climate.thermostats_heating"],
   "codeowners": ["@dancii"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
