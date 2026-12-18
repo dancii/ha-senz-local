@@ -22,9 +22,9 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PORT, EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_SERIAL, DOMAIN
@@ -101,6 +101,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: SenzConfigEntry) -> bool
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    devices = dr.async_get(hass)
+
+    @callback
+    def show_firmware() -> None:
+        # The thermostat tells its firmware only after it has connected.
+        if not (firmware := gateway.state.firmware):
+            return
+        for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+            if device.sw_version != firmware:
+                devices.async_update_device(device.id, sw_version=firmware)
+
+    entry.async_on_unload(gateway.listen(show_firmware))
     return True
 
 

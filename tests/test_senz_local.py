@@ -73,6 +73,8 @@ async def test_states_and_reconnect(hass, entry, device):
     assert s.attributes["current_temperature"] == 20.4 and s.attributes["hvac_action"] == "idle"
     assert (s.attributes["min_temp"], s.attributes["max_temp"]) == (5, 35)
     assert hass.states.get("sensor.senz_thermostat_floor_temperature").state == "20.42"
+    from homeassistant.helpers import device_registry as dr
+    assert [d.sw_version for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)] == ["1031B202"]
     pem = pathlib.Path(hass.config.path(".storage/senz_local.pem")); assert pem.stat().st_mode & 0o777 == 0o600
     await device.close(); await until(hass, lambda: hass.states.get(ID).state == "unavailable")
     again = Thermostat(); await again.login(hass); await until(hass, lambda: hass.states.get(ID).state == "auto"); await again.close()

@@ -1,5 +1,10 @@
 # Local control for SENZ WIFI thermostats (unofficial)
 
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+[![Release](https://img.shields.io/github/v/release/dancii/ha-senz-local)](https://github.com/dancii/ha-senz-local/releases)
+[![Validate](https://github.com/dancii/ha-senz-local/actions/workflows/validate.yml/badge.svg)](https://github.com/dancii/ha-senz-local/actions/workflows/validate.yml)
+[![License: MIT](https://img.shields.io/github/license/dancii/ha-senz-local)](LICENSE)
+
 A Home Assistant integration and dashboard card for the Raychem SENZ WIFI floor heating thermostat.
 The thermostat talks to Home Assistant on your own network instead of to the manufacturer's cloud.
 
@@ -11,7 +16,7 @@ The thermostat talks to Home Assistant on your own network instead of to the man
 
 One morning my internet suddenly stopped working (it's always DNS...) and there I was, unable to control my AC. This made me take the decision to make this with the rest of the smart home stuff I have at home off the cloud.
 
-So I (who am I kidding, Claude did 100% of the coding, I was just following orders when to press which button [Insert "What is my purpose? You pass butter meme]) built this local server that replaces the cloud one.
+So I (who am I kidding, Claude did 100% of the coding, I was just following orders when to press which button [insert "What is my purpose?" "You pass butter." meme here]) built this local server that replaces the cloud one.
 
 | Phone | Editing a program |
 |---|---|
@@ -19,11 +24,30 @@ So I (who am I kidding, Claude did 100% of the coding, I was just following orde
 
 ![Large card with a graph](images/large.png)
 
+## How it works
+
+```mermaid
+flowchart LR
+  T["SENZ thermostat"] -- "TLS, port 9533" --> R["Your router"]
+  R -- "redirect (destination NAT)" --> HA["Home Assistant<br/>senz_local"]
+  R -. "no longer reached" .-> C[("Manufacturer cloud")]
+```
+
+The thermostat has no setting for which server to use. It always connects to the manufacturer's cloud at
+`www.pentairthermalwifi.com`, port 9533, and keeps that connection open. This integration takes the cloud's
+place: it runs a small TLS server inside Home Assistant that speaks the same protocol, and your router
+redirects the thermostat's connection to it.
+
+It is not a proxy; nothing is passed on to the cloud. The thermostat reports its state about once a minute
+over that connection and Home Assistant sends its commands back over the same one, so changes show up
+without polling and nothing goes over the internet.
+
 ## Read this first
 
 - **You need a router that can redirect traffic.** The thermostat has no setting for another server, so
-  the router has to send its connection to Home Assistant (destination NAT). OPNsense, pfSense, OpenWrt,
-  UniFi and MikroTik class routers can do this; many routers from internet providers cannot.
+  the router has to catch its connection on the way out to the internet and send it to Home Assistant
+  instead (destination NAT). Many simple routers can only forward ports from the internet in to your
+  network, which is not enough. Check that yours can redirect traffic that comes from your own network.
 - **The manufacturer's app and cloud stop working for this thermostat** while the redirect is on. Remove
   the redirect and they work again.
 - **Do not rely on this for frost protection or as a safety limit.** Keep the floor limits set on the
@@ -48,21 +72,30 @@ of the thermostat and keep port 9533. Only a thermostat with that serial number 
 
 ### 3. Redirect the thermostat in your router
 
-Give the thermostat and Home Assistant fixed IP addresses. Then add one destination NAT rule. In OPNsense
-this is under *Firewall → NAT*; other routers call it DNAT or port redirection.
+First give the thermostat and Home Assistant fixed IP addresses, for example with a DHCP reservation, so
+the rules below keep pointing at the right devices. Then your network has to do three things:
 
-| Field | Value |
+1. **Redirect.** When the thermostat opens a connection to port 9533 somewhere on the internet, the router
+   sends it to Home Assistant instead. Routers call this destination NAT (DNAT), a NAT redirect or port
+   redirection. It is not ordinary port forwarding, which lets traffic in from the internet; this rule is
+   for traffic going out from your own network.
+2. **Allow.** The firewall lets the thermostat reach Home Assistant on TCP port 9533.
+3. **Send the answers back the same way.** This only matters if the thermostat and Home Assistant are on
+   the same network. Then the router also has to replace the thermostat's address with its own (source
+   NAT, often called hairpin NAT or NAT reflection). Otherwise Home Assistant answers the thermostat
+   directly, the thermostat does not recognise the answer and the connection fails.
+
+The redirect rule, in general terms:
+
+| Setting | Value |
 |---|---|
-| Interface | the **internal** network the thermostat is on |
+| Applies to | traffic from the **internal** network the thermostat is on |
 | Protocol | TCP |
 | Source | the IP address of the thermostat |
-| Destination | any, port 9533 |
-| Redirect to | the IP address of Home Assistant, port 9533 |
+| Destination | any address, port 9533 |
+| Send to | the IP address of Home Assistant, port 9533 |
 
-- **This rule stays inside your network. Never open port 9533 to the internet.**
-- The firewall also has to allow the thermostat to reach Home Assistant on port 9533.
-- If both are on the **same** network, also let the router replace the source address (source NAT or
-  "hairpin NAT"). Otherwise the answers do not pass the router and the connection fails.
+- **All of this stays inside your network. Never open port 9533 to the internet.**
 - The thermostat keeps its old connection until that ends. Switch it off and on to make it reconnect; it
   can take a few minutes to show up.
 
@@ -120,14 +153,62 @@ means that it cannot tell who it is talking to, so keep it on a network you trus
 integration only lets in the serial number you entered; that is a filter, not a password. If a firmware update
 ever starts to check the certificate, this integration stops working.
 
-## Develop
+## Troubleshooting
+
+**The entities stay unavailable.** They are unavailable until the thermostat connects, which can take a few
+minutes after the redirect is on.
+
+- Switch the thermostat off and on, so that it drops its old connection to the cloud.
+- Check the router: the destination NAT rule is on the thermostat's network with its IP address as source,
+  the firewall lets the connection through, and, if the thermostat and Home Assistant are on the same
+  network, the router also replaces the source address (hairpin NAT).
+- Turn on debug logging (below) and switch the thermostat off and on again. *The thermostat logged in*
+  means the connection works. *Refused a thermostat with serial number …* means the serial number you
+  entered is not the one the thermostat sends: delete the integration and add it again with the number
+  from the log. Nothing from `senz_local` at all means the connection never reaches Home Assistant, so look
+  at the router again.
+
+**Setup fails with "Cannot listen on port 9533".** Another program on the Home Assistant machine uses that
+port. Stop it, or add the thermostat with another port and redirect to that port in the router.
+
+**Debug logging:** *Settings → Devices & services → SENZ WIFI Local (unofficial) → ⋮ → Enable debug
+logging*. When you turn it off again, Home Assistant downloads the log. You can also see it under
+*Settings → System → Logs*.
+
+## Uninstall and go back to the cloud
+
+1. Remove the card from your dashboards.
+2. Remove the destination NAT rule and switch the thermostat off and on. It connects to the cloud again and
+   the manufacturer's app works as before.
+3. *Settings → Devices & services → SENZ WIFI Local (unofficial) → ⋮ → Delete*.
+4. Remove it in HACS, or delete `custom_components/senz_local`, and restart Home Assistant.
+5. If you like, delete the certificate, `.storage/senz_local.pem`.
+
+## Reporting a problem
+
+[Open an issue](https://github.com/dancii/ha-senz-local/issues) and include:
+
+- the firmware of the thermostat (on its device page in Home Assistant), your Home Assistant version and
+  the version of this integration
+- what you did, what you expected and what happened
+- a debug log
+
+**The log can contain the serial number of your thermostat and IP addresses. Replace them before you post
+it.**
+
+## Contributing
+
+Reports from other thermostats and firmware are just as welcome as pull requests. Before you open a pull
+request, run the tests:
 
 ```sh
 pip install pytest-homeassistant-custom-component home-assistant-frontend
 python -m pytest tests -o asyncio_mode=auto
 ```
 
-`tests/messages.json` has the form of real messages, with invented names, dates, times and temperatures.
+GitHub Actions runs them on every push and pull request, together with Home Assistant's hassfest and the
+HACS check. `tests/messages.json` has the form of real messages, with invented names, dates, times and
+temperatures.
 
 ## Credits and license
 
