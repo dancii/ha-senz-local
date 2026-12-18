@@ -99,7 +99,6 @@ class SenzClimate(SenzEntity, ClimateEntity):
     _attr_name = None
     _attr_translation_key = "thermostat"
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
-    _attr_preset_modes = [PRESET_NONE, PRESET_BOOST, PRESET_HOLIDAY]
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.PRESET_MODE
@@ -109,6 +108,8 @@ class SenzClimate(SenzEntity, ClimateEntity):
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.5
     _attr_precision = 0.1
+    # Only for the card to see that the programs changed.
+    _unrecorded_attributes = frozenset({"schedule_id"})
 
     def __init__(self, gateway: SenzGateway, key: str) -> None:
         """Create the entity."""
@@ -206,6 +207,13 @@ class SenzClimate(SenzEntity, ClimateEntity):
         }.get(mode)
 
     @property
+    def preset_modes(self) -> list[str]:
+        """Return the presets; a holiday is started with its own action."""
+        if self.gateway.state.mode == protocol.MODE_HOLIDAY:
+            return [PRESET_NONE, PRESET_BOOST, PRESET_HOLIDAY]
+        return [PRESET_NONE, PRESET_BOOST]
+
+    @property
     def preset_mode(self) -> str:
         """Return whether a boost or a holiday is on."""
         if self.gateway.state.boost:
@@ -271,8 +279,8 @@ class SenzClimate(SenzEntity, ClimateEntity):
             return None
         if self._programs[0] != schedule:
             programs = [
-                sorted(protocol.read_program(protocol.program(schedule, index)).items())
-                for index in range(3)
+                sorted(protocol.read_program(value).items())
+                for value in protocol.programs(schedule).values()
             ]
             self._programs = (schedule, zlib.crc32(repr(programs).encode()))
         return self._programs[1]
@@ -288,6 +296,9 @@ class SenzClimate(SenzEntity, ClimateEntity):
 
     async def async_turn_on(self) -> None:
         """Go back to how it was before it was switched off."""
+        # Turning on what is on must not end a boost or a holiday.
+        if self.hvac_mode != HVACMode.OFF:
+            return
         await self._do(self.gateway.set_primary())
 
     async def async_turn_off(self) -> None:
@@ -400,11 +411,9 @@ class SenzClimate(SenzEntity, ClimateEntity):
                         }
                         for event in events
                     ]
-                    for day, events in protocol.read_program(
-                        protocol.program(schedule, index)
-                    ).items()
+                    for day, events in protocol.read_program(value).items()
                 }
-                for index in range(3)
+                for index, value in protocol.programs(schedule).items()
             },
         }
 

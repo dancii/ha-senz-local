@@ -3,19 +3,19 @@
     "step": {
       "user": {
         "title": "SENZ WIFI thermostat",
-        "description": "Your router has to send the thermostat's connection on port 9533 to Home Assistant.",
+        "description": "The thermostat always connects to port 9533 on the internet. Your router has to send that connection to Home Assistant instead, to the port below.",
         "data": {
           "serial": "Serial number",
           "port": "Port"
         },
         "data_description": {
-          "serial": "Only this thermostat is let in.",
-          "port": "The port Home Assistant listens on."
+          "serial": "Only the thermostat with this serial number can connect.",
+          "port": "The port Home Assistant listens on. Keep 9533 unless something else uses it."
         }
       }
     },
     "error": {
-      "invalid_serial": "The serial number has only digits"
+      "invalid_serial": "The serial number can only contain digits"
     },
     "abort": {
       "already_configured": "This thermostat or port is already set up"
@@ -69,7 +69,7 @@
     },
     "boost": {
       "name": "Boost",
-      "description": "Holds a temperature for a while, then goes back to what was on.",
+      "description": "Holds a temperature for a while, then goes back to what was on. Not possible during a holiday.",
       "fields": {
         "temperature": {
           "name": "Temperature",

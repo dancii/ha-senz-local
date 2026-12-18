@@ -20,7 +20,7 @@ MODE_SCHEDULE = 1
 MODE_TEMPORARY = 2
 MODE_MANUAL = 3
 MODE_HOLIDAY = 4
-# What the app sends for its off button.
+# What the cloud sends to switch the heating off.
 MODE_OFF = 5
 # From python-ojmicroline-thermostat; never seen here, so it is only read.
 MODE_FROST = 6
@@ -107,7 +107,7 @@ def boost_state(held: bytes, temperature: float, until: int) -> bytes:
 def temporary_state(held: bytes, temperature: float, until: int) -> bytes:
     """Return the state for a change until the next event of the program.
 
-    The thermostat reports this after a change on its own display; the app was
+    The thermostat reports this after a change on its own display; the cloud was
     never seen to command it.
     """
     hold = Message.parse(held).data(4) or b""
@@ -202,6 +202,30 @@ def _index(program: bytes) -> int:
     return Message.parse(program).varint(2) or 0
 
 
+def programs(schedule: bytes) -> dict[int, bytes]:
+    """Return the encoded programs of a schedule by index, in order."""
+    return {index: value for value in _programs(schedule) if (index := _index(value)) < 3}
+
+
+def merged_schedule(old: bytes | None, new: bytes) -> bytes:
+    """Return the whole schedule after a message that may hold only some programs."""
+    if old is None:
+        return new
+    changed = {_index(value): value for value in _programs(new)}
+    if len(changed) >= 3:
+        return new
+    known = {_index(value) for value in _programs(old)}
+    schedule = set_repeated(
+        old,
+        2,
+        [changed.get(_index(value), value) for value in _programs(old)]
+        + [value for index, value in changed.items() if index not in known],
+    )
+    if (selected := Message.parse(new).varint(4)) is not None:
+        schedule = set_field(schedule, 4, selected)
+    return schedule
+
+
 def selected_program(schedule: bytes) -> int:
     """Return the index (0-2) of the program the thermostat follows."""
     return Message.parse(schedule).varint(4) or 0
@@ -269,7 +293,7 @@ def _slot(event: Event | None) -> bytes:
 
 
 def changed_program(value: bytes, days: set[int], events: list[Event]) -> bytes:
-    """Return a program with other events on some days, as the app writes them."""
+    """Return a program with other events on some days, as the cloud writes them."""
     check_events(events)
     slots = [_slot(event) for event in events]
     slots += [_slot(None)] * (SLOTS - len(slots))

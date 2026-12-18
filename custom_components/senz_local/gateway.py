@@ -25,6 +25,7 @@ LOGIN_TIMEOUT = 30
 IDLE_TIMEOUT = 100
 # The Wi-Fi module of related thermostats can take nothing in for 30 seconds.
 COMMAND_TIMEOUT = 40
+SHUTDOWN_TIMEOUT = 5
 # Commands count from here, away from the numbers of the thermostat in a log.
 FIRST_SEQUENCE = 101
 
@@ -128,6 +129,8 @@ class SenzGateway:
             self._port,
             ssl=self._context,
             ssl_handshake_timeout=LOGIN_TIMEOUT,
+            # Do not wait long for a thermostat that does not close politely.
+            ssl_shutdown_timeout=SHUTDOWN_TIMEOUT,
         )
 
     async def stop(self) -> None:
@@ -155,7 +158,7 @@ class SenzGateway:
         )
 
     async def set_off(self) -> None:
-        """Switch the heating off, like the off button of the app."""
+        """Switch the heating off, as the cloud does."""
         await self._set_state(
             lambda held: protocol.changed_state(held, protocol.MODE_OFF)
         )
@@ -170,6 +173,9 @@ class SenzGateway:
         self, temperature: float | None = None, minutes: int | None = None
     ) -> None:
         """Hold a temperature for a while; None takes what the thermostat has."""
+        if self.state.mode == protocol.MODE_HOLIDAY:
+            # A boost would end the holiday for good, not return to it.
+            raise SenzError("A holiday is on; end it before a boost")
         temperature = temperature or self.state.boost_temperature
         if temperature is None:
             raise SenzError("The thermostat has no boost temperature; give one")
@@ -386,6 +392,7 @@ class SenzGateway:
             state.preheating = bool(report.varint(5))
         # Last, so that a program that is not understood leaves the rest working.
         if (schedule := message.data(8)) is not None:
+            schedule = protocol.merged_schedule(self.schedule, schedule)
             protocol.read_program(
                 protocol.program(schedule, protocol.selected_program(schedule))
             )
@@ -424,4 +431,8 @@ class SenzGateway:
 
     def _notify(self) -> None:
         for listener in list(self._listeners):
-            listener()
+            # One entity that fails must not drop the connection for all.
+            try:
+                listener()
+            except Exception:
+                _LOGGER.exception("Could not update after a message of the thermostat")

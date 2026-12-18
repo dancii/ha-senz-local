@@ -6,11 +6,17 @@
 [![License: MIT](https://img.shields.io/github/license/dancii/ha-senz-local)](LICENSE)
 
 A Home Assistant integration and dashboard card for the Raychem SENZ WIFI floor heating thermostat.
-The thermostat talks to Home Assistant on your own network instead of to the manufacturer's cloud.
+The thermostat talks to Home Assistant on your own network instead of the manufacturer's cloud.
 
-> **Unofficial community project.** Not affiliated with or endorsed by Chemelex, nVent or OJ Electronics.
+> **Unofficial community project.** Not affiliated with or endorsed by Chemelex, nVent, Pentair or OJ Electronics.
 > RAYCHEM and SENZ are trademarks of their respective owners, used here only to say which thermostat
 > this works with.
+
+| Compact card (phone) | Editing a program |
+|---|---|
+| ![Compact card](images/compact.png) | ![Editing a program as warm periods](images/program.png) |
+
+![Large card with a graph](images/large.png)
 
 ## Why I built this
 
@@ -18,11 +24,19 @@ One morning my internet suddenly stopped working (it's always DNS...) and there 
 
 So I (who am I kidding, Claude did 100% of the coding, I was just following orders when to press which button [insert "What is my purpose?" "You pass butter." meme here]) built this local server that replaces the cloud one.
 
-| Phone | Editing a program |
-|---|---|
-| ![Compact card](images/compact.png) | ![Editing a program as warm periods](images/program.png) |
+## Read this first
 
-![Large card with a graph](images/large.png)
+- **You need a router that can redirect traffic.** The thermostat has no setting for another server, so
+  the router has to catch its connection on the way out to the internet and send it to Home Assistant
+  instead (destination NAT). Many simple routers can only forward ports from the internet into your
+  network, which is not enough. Check that yours can redirect traffic that comes from your own network.
+- **The manufacturer's app and cloud stop working for this thermostat** while the redirect is on. Remove
+  the redirect and they work again.
+- **Do not rely on this for frost protection or as a safety limit.** Keep the floor limits set on the
+  thermostat itself. There is no warranty; see [LICENSE](LICENSE).
+- **Home Assistant 2026.10.4 or newer, set to °C.** The card and the actions take temperatures in °C.
+- It was developed and tested with one thermostat on firmware 1031B202. If you have another firmware,
+  please [open an issue](https://github.com/dancii/ha-senz-local/issues) and say whether it works.
 
 ## How it works
 
@@ -40,35 +54,31 @@ redirects the thermostat's connection to it.
 
 It is not a proxy; nothing is passed on to the cloud. The thermostat reports its state about once a minute
 over that connection and Home Assistant sends its commands back over the same one, so changes show up
-without polling and nothing goes over the internet.
-
-## Read this first
-
-- **You need a router that can redirect traffic.** The thermostat has no setting for another server, so
-  the router has to catch its connection on the way out to the internet and send it to Home Assistant
-  instead (destination NAT). Many simple routers can only forward ports from the internet in to your
-  network, which is not enough. Check that yours can redirect traffic that comes from your own network.
-- **The manufacturer's app and cloud stop working for this thermostat** while the redirect is on. Remove
-  the redirect and they work again.
-- **Do not rely on this for frost protection or as a safety limit.** Keep the floor limits set on the
-  thermostat itself. There is no warranty, see [LICENSE](LICENSE).
-- It was developed and tested with one thermostat, firmware 1031B202, and Home Assistant 2026.10.4. If
-  you have another firmware, please tell whether it works.
+without polling. Apart from the thermostat looking up the cloud's name in DNS, nothing goes over the
+internet.
 
 ## Install
 
 ### 1. The integration
 
 **With HACS:** HACS → ⋮ → *Custom repositories* → add `https://github.com/dancii/ha-senz-local` with type
-*Integration*, then download it and restart Home Assistant.
+*Integration*, then download it and restart Home Assistant. Or use this button:
+
+[![Open this repository in HACS in your Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dancii&repository=ha-senz-local&category=integration)
 
 **By hand:** copy `custom_components/senz_local` to the `custom_components` folder next to your
 `configuration.yaml` and restart Home Assistant.
 
 ### 2. Add the thermostat
 
-*Settings → Devices & services → Add integration → SENZ WIFI Local (unofficial)*. Enter the serial number
-of the thermostat and keep port 9533. Only a thermostat with that serial number is let in.
+*Settings → Devices & services → Add integration → SENZ WIFI Local (unofficial)*, or use this button:
+
+[![Add the integration to your Home Assistant.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=senz_local)
+
+Enter the serial number of the thermostat (digits only) and keep port 9533. Only the thermostat with that
+serial number can connect. If you don't know the number, enter any number and do step 3. When the
+thermostat connects, *Settings → System → Logs* shows *Refused a thermostat with serial number …*; delete
+the integration and add it again with that number.
 
 ### 3. Redirect the thermostat in your router
 
@@ -83,7 +93,7 @@ the rules below keep pointing at the right devices. Then your network has to do 
 3. **Send the answers back the same way.** This only matters if the thermostat and Home Assistant are on
    the same network. Then the router also has to replace the thermostat's address with its own (source
    NAT, often called hairpin NAT or NAT reflection). Otherwise Home Assistant answers the thermostat
-   directly, the thermostat does not recognise the answer and the connection fails.
+   directly, the thermostat does not recognize the answer and the connection fails.
 
 The redirect rule, in general terms:
 
@@ -99,12 +109,13 @@ The redirect rule, in general terms:
 - The thermostat keeps its old connection until that ends. Switch it off and on to make it reconnect; it
   can take a few minutes to show up.
 
-The thermostat still looks up `www.pentairthermalwifi.com` before it connects, so without internet it may
-not be able to reconnect. A local DNS server that answers for that name should solve this; it is not tested.
+> [!NOTE]
+> The thermostat still looks up `www.pentairthermalwifi.com` before it connects, so without internet it may
+> not be able to reconnect. A local DNS server that answers for that name should solve this; it is not tested.
 
 ### 4. Add the card
 
-Reload the page (in the app: close and open it), edit a dashboard, choose *Add card* and pick
+Reload the page (in the Home Assistant app: close and reopen it), edit a dashboard, choose *Add card* and pick
 **SENZ floor thermostat**. No dashboard resource is needed. In YAML:
 
 ```yaml
@@ -114,7 +125,7 @@ name: Bathroom floor    # optional
 layout: auto            # optional: auto, compact or large
 ```
 
-`auto` shows the compact card below 700 pixels of screen width and the large one from there.
+`auto` shows the compact card on screens narrower than 700 pixels and the large card on wider ones.
 
 ## What you can do
 
@@ -123,19 +134,22 @@ layout: auto            # optional: auto, compact or large
 - Choose one of the three programs, and edit their times and temperatures for each day.
 - Plan, start and end a holiday, with an optional return time.
 
-| Entity | |
+| Entity | What it does |
 |---|---|
-| Climate | `auto` follows the program, `heat` holds a temperature, `off` stops heating. Presets `boost` and, while one is on, `holiday`. |
-| Select | the program |
-| Sensor | the floor temperature |
+| Climate | `auto` follows the program, `heat` holds a temperature, `off` stops heating. Presets `boost`, and `holiday` while one is on. |
+| Select | Which of the three programs the thermostat follows |
+| Sensor | The floor temperature, for history and statistics |
 
 Actions for automations: `senz_local.set_temporary`, `boost`, `set_holiday`, `clear_holiday`,
 `set_schedule` and `get_schedule`. Their fields are explained under *Developer tools → Actions*.
 
 ## Good to know
 
-- − and + on the card change the temperature until the next program event. The climate entity itself holds
-  a temperature until you change it.
+- While the thermostat follows its program, − and + on the card change the temperature until the next
+  program event. In manual mode, during a boost or during a holiday they change that temperature instead.
+  The climate entity's own temperature setting holds a temperature until you change it.
+- A boost cannot start during a holiday, because the thermostat would not return to the holiday after it.
+- *Turn on* only does something when the heating is off; it never ends a boost or a holiday.
 - The thermostat only knows whole holiday days. Home Assistant ends the holiday at the return time; if it
   is not running then, the thermostat should end it after the last day.
 - Changing a program while the thermostat holds a manual temperature can make it return to its program.
@@ -162,14 +176,16 @@ minutes after the redirect is on.
 - Check the router: the destination NAT rule is on the thermostat's network with its IP address as source,
   the firewall lets the connection through, and, if the thermostat and Home Assistant are on the same
   network, the router also replaces the source address (hairpin NAT).
+- Look in *Settings → System → Logs*. *Refused a thermostat with serial number …* means the serial number
+  you entered is not the one the thermostat sends: delete the integration and add it again with the number
+  from the log.
 - Turn on debug logging (below) and switch the thermostat off and on again. *The thermostat logged in*
-  means the connection works. *Refused a thermostat with serial number …* means the serial number you
-  entered is not the one the thermostat sends: delete the integration and add it again with the number
-  from the log. Nothing from `senz_local` at all means the connection never reaches Home Assistant, so look
-  at the router again.
+  means the connection works. Nothing from `senz_local` at all means the connection never reaches Home
+  Assistant, so look at the router again.
 
-**Setup fails with "Cannot listen on port 9533".** Another program on the Home Assistant machine uses that
-port. Stop it, or add the thermostat with another port and redirect to that port in the router.
+**The integration keeps retrying with "Cannot listen on port 9533".** Another program on the Home
+Assistant machine uses that port. Stop it, or add the thermostat with another port and redirect to that
+port in the router.
 
 **Debug logging:** *Settings → Devices & services → SENZ WIFI Local (unofficial) → ⋮ → Enable debug
 logging*. When you turn it off again, Home Assistant downloads the log. You can also see it under
@@ -182,7 +198,8 @@ logging*. When you turn it off again, Home Assistant downloads the log. You can 
    the manufacturer's app works as before.
 3. *Settings → Devices & services → SENZ WIFI Local (unofficial) → ⋮ → Delete*.
 4. Remove it in HACS, or delete `custom_components/senz_local`, and restart Home Assistant.
-5. If you like, delete the certificate, `.storage/senz_local.pem`.
+5. If you like, delete the certificate, `.storage/senz_local.pem`. It is kept in case you add the
+   thermostat again; everything else is removed with the integration.
 
 ## Reporting a problem
 

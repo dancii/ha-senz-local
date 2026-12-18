@@ -308,7 +308,8 @@ const makeCard = () => class SenzLocalCard extends HTMLElement {
   _sendTarget(v) {
     const a = this._a, k = this._status().k;
     if (k === 'holiday') return this._do('set_holiday', this._holidayData({ first: a.holiday_first_day, last: a.holiday_last_day, v, home: a.holiday_return_time }));
-    if (k === 'boost' || k === 'manual' || !this._next()) return this._do('set_temperature', { temperature: v }, 'climate');
+    // In program mode a change lasts until the next event; only a program that keeps one temperature is held.
+    if (k === 'boost' || k === 'manual' || (this._programs?.[a.program] && !this._next())) return this._do('set_temperature', { temperature: v }, 'climate');
     return this._do('set_temporary', { temperature: v });
   }
   _holidayData(h) { return { first_day: h.first, last_day: h.last, temperature: h.v, ...(h.home ? { return_time: h.home } : {}) }; }
@@ -532,6 +533,8 @@ const makeCard = () => class SenzLocalCard extends HTMLElement {
   }
   get _name() { return esc(this._config.name || this._a.friendly_name || 'Floor heating'); }
   get _off() { return this._busy ? 'disabled' : ''; }
+  /* A boost would end a holiday for good, so it waits until the holiday is over. */
+  get _boostOff() { return this._status().k === 'holiday' ? 'disabled title="End the holiday before a boost"' : this._off; }
   _view() {
     const st = this._state;
     const note = (title, text) => `<div class="card"><div class="row"><span class="ic">${I('heating-coil')}</span><div class="grow"><div class="b1">${title}</div><div class="b2">${text}</div></div></div></div>`;
@@ -552,7 +555,7 @@ ${off ? '' : step('target', `${deg(this._target)}${this._heating ? ' <span class
 ${this._backButton(s.k)}
 ${off || s.k === 'holiday' || !p ? '' : `<div>${bar(p[wd], m, 'thin')}${axis}</div>`}
 <div class="mchips">
-<div class="mchip ${s.k === 'boost' ? 'fire' : ''} ${o === 'boost' ? 'open' : ''}">${s.k === 'boost' ? B('boostoff', I('close', 's') + esc(s.end), '', `aria-label="Stop boost" ${this._off}`) : B('boost', `${I('fire', 's')}Boost`, '', this._off)}${B('open:boost', I('tune-variant', 's'), 'more', 'aria-label="Boost settings"')}</div>
+<div class="mchip ${s.k === 'boost' ? 'fire' : ''} ${o === 'boost' ? 'open' : ''}">${s.k === 'boost' ? B('boostoff', I('close', 's') + esc(s.end), '', `aria-label="Stop boost" ${this._off}`) : B('boost', `${I('fire', 's')}Boost`, '', this._boostOff)}${B('open:boost', I('tune-variant', 's'), 'more', 'aria-label="Boost settings"')}</div>
 <div class="mchip ${planned ? 'sea' : ''} ${o === 'hol' ? 'open' : ''}">${B('open:hol', I('palm-tree', 's') + (planned ? span(a.holiday_first_day, a.holiday_last_day) : 'Holiday'))}</div>
 <div class="mchip ${o === 'prog' ? 'open' : ''}">${B('open:prog', `${I('calendar-edit', 's')}Program`)}</div></div>
 ${o ? '<hr>' : ''}
@@ -561,7 +564,7 @@ ${o === 'boost' ? this._viewBoost(s) : o === 'hol' ? this._viewHoliday() : o ===
   _viewBoost(s) {
     return `<div><span class="lab">Temperature</span>${step('bv', deg(this._boostTemperature), 'Boost temperature')}</div>
 <div><span class="lab">Duration</span><div class="chips">${[30, 60, 90, 120, 180, 240].map(m => B(`bm:${m}`, m < 60 ? `${m} min` : `${m / 60} h`, `chip ${this._boostMinutes === m ? 'on' : ''}`, this._off)).join('')}</div></div>
-${s.k === 'boost' ? B('boostoff', 'Stop boost', 'btn', this._off) : B('boost', 'Start boost', 'btn f', this._off)}`;
+${s.k === 'boost' ? B('boostoff', 'Stop boost', 'btn', this._off) : B('boost', 'Start boost', 'btn f', this._boostOff)}`;
   }
   _viewHoliday() {
     const h = this._holiday, a = this._a, { day } = this._clock(), planned = a.holiday_first_day && a.holiday_last_day, active = a.preset_mode === 'holiday';
@@ -608,7 +611,7 @@ ${e.rows.slice(1).map((x, j) => `<div class="h" data-drag="${j + 1}" role="slide
 <div>${this._graph()}</div></div>
 <div class="col">${this._errorLine()}${this._backButton(s.k)}
 <div class="row"><span class="b1 grow">Boost to</span>${step('bv', deg(this._boostTemperature), 'Boost temperature')}</div>
-<div class="tiles">${s.k === 'boost' ? B('boostoff', `${I('close')}Stop boost, ends ${esc(s.end)}`, 'tile fire full', this._off) : [30, 60, 120, 240].map(m => B(`go:${m}`, I('fire') + (m < 60 ? `${m} min` : `${m / 60} h`), 'tile', this._off)).join('')}
+<div class="tiles">${s.k === 'boost' ? B('boostoff', `${I('close')}Stop boost, ends ${esc(s.end)}`, 'tile fire full', this._off) : [30, 60, 120, 240].map(m => B(`go:${m}`, I('fire') + (m < 60 ? `${m} min` : `${m / 60} h`), 'tile', this._boostOff)).join('')}
 ${B('open:prog', `${I('calendar-edit')}Program ${a.program ?? ''}`, 'tile two')}${B('open:hol', I('palm-tree') + (planned ? span(a.holiday_first_day, a.holiday_last_day) : 'Holiday'), `tile ${planned ? 'sea' : ''}`)}${B('off', I('power') + (off ? 'Turn on' : 'Turn off'), 'tile', this._off)}</div></div></div></div>`;
   }
   _graph() {

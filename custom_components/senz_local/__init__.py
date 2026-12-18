@@ -25,6 +25,7 @@ from homeassistant.const import CONF_PORT, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_SERIAL, DOMAIN
@@ -95,6 +96,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SenzConfigEntry) -> bool
             f"Cannot listen on port {entry.data[CONF_PORT]}: {error}"
         ) from error
     entry.runtime_data = gateway
+    # Also runs when the setup below fails, so the port is free for a retry.
+    entry.async_on_unload(gateway.stop)
 
     async def stop(_: Event) -> None:
         await gateway.stop()
@@ -118,8 +121,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SenzConfigEntry) -> bool
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SenzConfigEntry) -> bool:
-    """Stop listening."""
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unloaded:
-        await entry.runtime_data.stop()
-    return unloaded
+    """Stop listening; the gateway stops with the other unload callbacks."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SenzConfigEntry) -> None:
+    """Forget the return time of a holiday; the certificate stays for others."""
+    await Store(hass, 1, f"{DOMAIN}.{entry.data[CONF_SERIAL]}").async_remove()

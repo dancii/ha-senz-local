@@ -92,9 +92,9 @@ async def test_manual_and_auto(hass, entry, device):
     await call(hass, "set_temperature", temperature=21)
     m, cloud = device.commands[-1], Message.parse(real("manual_21"))
     assert [x.number for x in m.fields] == [x.number for x in cloud.fields] == [1, 5, 9]
-    ours, app = m.message(9), cloud.message(9)
-    for n in (2, 6): assert ours.varint(n) == app.varint(n)
-    assert ours.data(5) == app.data(5), "same manual setpoint bytes as the app's 21 °C"
+    ours, theirs = m.message(9), cloud.message(9)
+    for n in (2, 6): assert ours.varint(n) == theirs.varint(n)
+    assert ours.data(5) == theirs.data(5), "same manual setpoint bytes as the cloud's 21 °C"
     s = hass.states.get(ID); assert s.state == "heat" and s.attributes["temperature"] == 21
     await call(hass, "set_hvac_mode", hvac_mode="auto")
     assert (device.commands[-1].message(9).varint(2), device.commands[-1].message(9).varint(6)) == (1, 1)
@@ -107,12 +107,12 @@ async def test_schedule(hass, entry, device):
     get = lambda: hass.services.async_call("senz_local", "get_schedule", {"entity_id": ID}, blocking=True, return_response=True)
     before = (await get())[ID]; assert before["selected_program"] == 3
     assert before["programs"]["3"]["thu"] == [{"time": "00:00", "temperature": 19}, {"time": "17:00", "temperature": 22.5}, {"time": "22:00", "temperature": 19}]
-    # The same edit as the app's: 09:15-17:00 on every day of program 2.
+    # The same edit as the cloud's: 09:15-17:00 on every day of program 2.
     events = [{"time": "00:00", "temperature": 17}, {"time": "09:15", "temperature": 22}, {"time": "17:00", "temperature": 17}]
     await call(hass, "set_schedule", "senz_local", program=2, days=["mon", "tue", "wed", "thu", "fri", "sat", "sun"], events=events)
-    ours, app = device.commands[-1].message(8), Message.parse(real("program_edit")).message(8)
-    assert ours.data(2) == app.data(2), "byte for byte the program the app sent"
-    assert ours.varint(4) == app.varint(4) == 2
+    ours, theirs = device.commands[-1].message(8), Message.parse(real("program_edit")).message(8)
+    assert ours.data(2) == theirs.data(2), "byte for byte the program the cloud sent"
+    assert ours.varint(4) == theirs.varint(4) == 2
     after = (await get())[ID]["programs"]
     assert after["2"]["sun"] == events and after["1"] == before["programs"]["1"] and after["3"] == before["programs"]["3"]
     n = len(device.commands)
@@ -137,18 +137,18 @@ async def test_select_program(hass, entry, device):
     sel = "select.senz_thermostat_program"; assert hass.states.get(sel).state == "Program 3"
     before = p.read_program(p.program(entry.runtime_data.schedule, 0))
     cloud = [Message.parse(bytes.fromhex(h)) for h in REAL["select"]]
-    for app, option in zip(cloud, ("Program 1", "Program 3")):
+    for theirs, option in zip(cloud, ("Program 1", "Program 3")):
         await hass.services.async_call("select", "select_option", {"entity_id": sel, "option": option}, blocking=True)
-        ours = device.commands[-1]; assert [x.number for x in ours.fields] == [x.number for x in app.fields] == [1, 5, 8]
-        a, b = ours.data(8), app.data(8)
+        ours = device.commands[-1]; assert [x.number for x in ours.fields] == [x.number for x in theirs.fields] == [1, 5, 8]
+        a, b = ours.data(8), theirs.data(8)
         assert [x.number for x in Message.parse(a).fields] == [x.number for x in Message.parse(b).fields] == [1, 2, 2, 2, 4]
         assert p.selected_program(a) == p.selected_program(b) == int(option[-1]) - 1
-        for i in (0, 2): assert p.read_program(p.program(a, i)) == p.read_program(p.program(b, i)), "same events as the app sends"
+        for i in (0, 2): assert p.read_program(p.program(a, i)) == p.read_program(p.program(b, i)), "same events as the cloud sends"
         assert hass.states.get(sel).state == option and hass.states.get(ID).attributes["program"] == int(option[-1])
     assert p.read_program(p.program(entry.runtime_data.schedule, 0)) == before
 
 def flat(m, skip=()):
-    """The fields of a state that the app's command and ours have to share."""
+    """The fields of a state that the cloud's command and ours have to share."""
     out = {}
     def walk(message, path):
         for x in message.fields:
@@ -156,7 +156,7 @@ def flat(m, skip=()):
             if key in ("3", "4", "5", "7", "8", "9", "3.2", "3.3"): walk(Message.parse(x.value), key + ".")
             else: out[key] = x.value
     walk(m, "")
-    # 1 is the time; the app leaves out or the thermostat omits the others when they are off.
+    # 1 is the time; the cloud leaves out or the thermostat omits the others when they are off.
     return {k: v for k, v in out.items() if k not in {"1", "7.2", "8.1", "9.1", *skip}}
 def same(device, name, skip=()):
     assert flat(device.commands[-1].message(9), skip) == flat(Message.parse(real(name)).message(9), skip), name
@@ -164,10 +164,10 @@ def own(hass, service, **data): return call(hass, service, "senz_local", **data)
 NO_DATES = ("3.2.1", "3.2.2", "3.2.3", "3.3.1", "3.3.2", "3.3.3", "3.4")
 
 async def start_from_recording(hass, device, state):
-    """Give the simulated thermostat the state it had when the app was used."""
+    """Give the simulated thermostat the state it had when it was recorded."""
     device.send(f(1, 50) + f(5, 1) + f(9, Message.parse(real(state)).data(9))); await hass.async_block_till_done(); await asyncio.sleep(0.05); await hass.async_block_till_done()
 
-async def test_boost_and_off_like_the_app(hass, entry, device):
+async def test_boost_and_off_like_the_cloud(hass, entry, device):
     await start_from_recording(hass, device, "wall_holiday_off")
     assert hass.states.get(ID).state == "auto" and hass.states.get(ID).attributes["preset_mode"] == "none"
     now = p.device_time()
@@ -189,7 +189,7 @@ async def test_boost_returns_to_manual(hass, entry, device):
     await call(hass, "set_preset_mode", preset_mode="none")
     a = hass.states.get(ID); assert a.state == "heat" and a.attributes["temperature"] == 21 and a.attributes["preset_mode"] == "none"
 
-async def test_holiday_like_the_app(hass, entry, device):
+async def test_holiday_like_the_cloud(hass, entry, device):
     await start_from_recording(hass, device, "wall_boost"); await call(hass, "set_hvac_mode", hvac_mode="auto")
     with at(14, 33):
         await own(hass, "set_holiday", first_day="2026-01-15", last_day="2026-01-18", temperature=12); same(device, "holiday_now", ("4.2",))
@@ -214,6 +214,25 @@ async def test_changes_at_the_thermostat(hass, entry, device):
     assert a.attributes["preset_mode"] == "holiday" and a.attributes["temperature"] == 8 and a.attributes["holiday_last_day"] == "2026-01-18"
     await call(hass, "set_preset_mode", preset_mode="none")
     same(device, "wall_holiday_off", NO_DATES); assert hass.states.get(ID).attributes["preset_mode"] == "none"
+
+async def test_turn_on_keeps_boost_and_holiday(hass, entry, device):
+    await start_from_recording(hass, device, "wall_boost"); n = len(device.commands)
+    await call(hass, "turn_on"); assert len(device.commands) == n and hass.states.get(ID).attributes["preset_mode"] == "boost"
+    await start_from_recording(hass, device, "wall_holiday"); a = hass.states.get(ID)
+    assert a.attributes["preset_modes"] == ["none", "boost", "holiday"]
+    await call(hass, "turn_on"); assert len(device.commands) == n and hass.states.get(ID).attributes["preset_mode"] == "holiday"
+    with pytest.raises(HomeAssistantError, match="holiday"): await own(hass, "boost", temperature=24)
+    with pytest.raises(HomeAssistantError, match="holiday"): await call(hass, "set_preset_mode", preset_mode="boost")
+    assert len(device.commands) == n
+    await call(hass, "set_preset_mode", preset_mode="none"); assert hass.states.get(ID).attributes["preset_modes"] == ["none", "boost"]
+
+async def test_schedule_with_one_program(hass, entry, device):
+    gw = entry.runtime_data; before = {i: p.read_program(p.program(gw.schedule, i)) for i in range(3)}
+    # A schedule with only program 2 in it, now selected: the other two must stay known.
+    device.send(f(1, 51) + f(5, 1) + f(8, f(1, p.device_time()) + f(2, p.program(gw.schedule, 1)) + f(4, 1)))
+    await until(hass, lambda: hass.states.get("select.senz_thermostat_program").state == "Program 2")
+    assert {i: p.read_program(p.program(gw.schedule, i)) for i in range(3)} == before
+    assert hass.states.get(ID).state == "auto" and hass.states.get(ID).attributes["program"] == 2
 
 async def test_temporary_change(hass, entry, device):
     with at(13, 8): await own(hass, "set_temporary", temperature=21)

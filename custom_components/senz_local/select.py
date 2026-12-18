@@ -38,7 +38,9 @@ class SenzProgramSelect(SenzEntity, SelectEntity):
     def current_option(self) -> str | None:
         """Return the selected program."""
         schedule = self.gateway.schedule
-        return None if schedule is None else PROGRAMS[protocol.selected_program(schedule)]
+        if schedule is None or not 0 <= (index := protocol.selected_program(schedule)) < 3:
+            return None
+        return PROGRAMS[index]
 
     async def async_select_option(self, option: str) -> None:
         """Follow another program."""
